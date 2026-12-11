@@ -326,9 +326,9 @@ export class Feed {
           if (!act.has(t.s)) continue;
           if (opts.route != null && t.r !== opts.route) continue;
           const when = dep + shift; // mai éjfélhez képest
-          if (when < now - 30) continue;
+          if (when < now - (opts.back != null ? opts.back : 300)) continue; // alapból az 5 perce elment járatokat is mutatjuk
           if (when > now + (opts.windowMin || 24 * 60) * 60) continue;
-          out.push({ ti, seq, stop: si, when, wait: when - now, route: t.r, head: this.headsign(t), date: ymd(day) });
+          out.push({ ti, seq, stop: si, when, wait: when - now, route: t.r, head: this.headsign(t), short: this.shortInfo(t), date: ymd(day) });
         }
       }
     }
@@ -338,6 +338,35 @@ export class Feed {
 
   /** Vonalszín (null, ha a feed nem ad megkülönböztető színt). */
   color(ri) { return this.uniformColor ? null : this.routes[ri].color; }
+
+  /** Rövidített járat? Ha a járat a vonal szokásos végállomása előtt ér véget (azonos vonal, azonos kiinduló megálló),
+   *  visszaadja a szokásos végállomást: { end, missing } – különben null. */
+  shortInfo(t) {
+    if (!this._usual) this._usual = new Map();
+    const key = t.r + '|' + t.st[0];
+    let u = this._usual.get(key);
+    if (u === undefined) {
+      const cnt = new Map();
+      for (const ti of this.routeTrips[t.r]) {
+        const q = this.trips[ti];
+        if (q.st[0] !== t.st[0]) continue;
+        const k = q.st.join(',');
+        const e = cnt.get(k) || { n: 0, st: q.st };
+        e.n++; cnt.set(k, e);
+      }
+      u = [...cnt.values()].sort((a, b) => b.n - a.n)[0] || null;
+      if (u) u.cnt = cnt;
+      this._usual.set(key, u);
+    }
+    if (!u || u.n < 5) return null;
+    const own = (u.cnt.get(t.st.join(',')) || { n: 1 }).n;
+    if (own > 2 || u.n < own * 5) return null; // csak a ritka, egyedi rövidített menetek
+    const last = t.st[t.st.length - 1], uLast = u.st[u.st.length - 1];
+    if (last === uLast) return null;
+    // csak akkor rövidített, ha a menete pontosan a szokásos menet eleje (nem körjárat / eltérő útvonal)
+    if (t.st.length >= u.st.length || !t.st.every((x, i) => x === u.st[i])) return null;
+    return { end: this.stops[uLast].name, missing: u.st.length - t.st.length };
+  }
 
   headsign(t) {
     if (t.h) return t.h;

@@ -3,6 +3,7 @@ import { settings, getCurrent, updateFromUrl, updateFromFile, bundledConfig, aut
 import { fmtTime, secOfDay, fmtDate, haversine, norm } from './gtfs.js';
 import * as geo from './geo.js';
 import { TICKET_APP, openTicketApp } from './tickets.js';
+import { favs } from './favs.js';
 import { Capacitor } from '@capacitor/core';
 import { makeMap, drawTrip, stopMarker, userIcon, L, NYIREGYHAZA } from './map.js';
 
@@ -25,6 +26,7 @@ const ICON = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
   ticket: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2.4"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
 };
 const icon = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -38,9 +40,10 @@ function badge(ri, big = false) {
   const f = F(), r = f.routes[ri], own = f.color(ri);
   const bg = own || '#ffc83d';
   const fg = own ? (r.text && Math.abs(lum(bg) - lum(r.text)) > 0.3 ? r.text : (lum(bg) > 0.4 ? '#14231f' : '#fff')) : '#14231f';
-  return `<span class="badge${big ? ' big' : ''}" style="background:${bg};color:${fg}">${esc(r.short)}</span>`;
+  return `<span class="badge${big ? ' big' : ''}${favs.has(r.short) ? ' fav' : ''}" style="background:${bg};color:${fg}">${esc(r.short)}</span>`;
 }
 function waitParts(sec) {
+  if (sec < -45) return { big: 'elment', unit: '', gone: true };
   if (sec < 45) return { big: 'most', unit: '' };
   const m = Math.round(sec / 60);
   if (m < 60) return { big: String(m), unit: 'perc' };
@@ -50,12 +53,27 @@ const dayLabel = when => (when >= 86400 ? ' · holnap' : '');
 const dist = m => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 const walkMin = m => Math.max(1, Math.round(m / 75));
 
+const shortNote = si => (si ? `Rövidített járat · rendes végállomás: ${esc(si.end)}` : '');
+const isFavRoute = ri => favs.has(F().routes[ri].short);
+const favBtn = ri => `<button class="icon-btn fav-btn${isFavRoute(ri) ? ' on' : ''}" data-fav="${ri}" aria-label="Kedvenc járat" title="Kedvenc járat">${icon('star')}</button>`;
+
+/** Rendezés: ha van kedvenc járat, azok kerülnek előre (időrendben), utánuk a többi (időrendben). Az 5 perce elment járatokból csak a legutóbbi kettőt tartjuk meg. */
+function rankDeps(deps) {
+  const gone = deps.filter(d => d.wait < -45).slice(-2);
+  const rest = deps.filter(d => d.wait >= -45);
+  const all = [...gone, ...rest];
+  if (!favs.any()) return all;
+  const fv = all.filter(d => isFavRoute(d.route)), other = all.filter(d => !isFavRoute(d.route));
+  return [...fv, ...other];
+}
+
 function depRow(d, { showStop = false } = {}) {
-  const f = F(), p = waitParts(d.wait);
-  return `<button class="dep" data-ti="${d.ti}" data-seq="${d.seq}" data-when="${d.when}" data-stop="${d.stop}">
+  const f = F(), p = waitParts(d.wait), gone = !!p.gone;
+  const sub = [showStop ? esc(f.stops[d.stop].name) : '', d.short ? shortNote(d.short) : ''].filter(Boolean).join(' · ');
+  return `<button class="dep${gone ? ' gone' : ''}" data-ti="${d.ti}" data-seq="${d.seq}" data-when="${d.when}" data-stop="${d.stop}">
     ${badge(d.route)}
-    <span class="dep-main"><b>${esc(d.head)}</b>${showStop ? `<small>${esc(f.stops[d.stop].name)}</small>` : ''}</span>
-    <span class="dep-time ${d.wait < 45 ? 'now' : ''}"><b>${p.big}</b>${p.unit ? `<small>${p.unit}</small>` : `<small>${fmtTime(d.when)}</small>`}</span>
+    <span class="dep-main"><b>${esc(d.head)}</b>${sub ? `<small class="${d.short ? 'short' : ''}">${sub}</small>` : ''}</span>
+    <span class="dep-time ${d.wait < 45 && !gone ? 'now' : ''}"><b>${p.big}</b>${p.unit ? `<small>${p.unit}</small>` : `<small>${fmtTime(d.when)}</small>`}</span>
     <span class="dep-clock">${fmtTime(d.when)}${dayLabel(d.when)}</span>
   </button>`;
 }
@@ -104,7 +122,7 @@ export function openTrip(ti, { seq = null, when = null, user = geo.lastPos } = {
   const f = F(), t = f.trips[ti], r = f.routes[t.r];
   const stops = f.tripStops(ti);
   const head = f.headsign(t);
-  const el = pageShell(`${badge(t.r, true)} <span class="ttl">${esc(head)}</span>`, esc(r.long || ''));
+  const el = pageShell(`${badge(t.r, true)} <span class="ttl">${esc(head)}</span>`, esc(r.long || ''), favBtn(t.r));
   const body = $('.page-body', el);
   const boardStop = seq != null ? stops[seq] : null;
   body.innerHTML = `
@@ -123,9 +141,9 @@ export function openTrip(ti, { seq = null, when = null, user = geo.lastPos } = {
       infoEl.innerHTML = `<div class="trip-hero"><div class="count"><b>${p.big}</b><small>${p.unit || fmtTime(when)}</small></div>
         <div class="trip-from"><span class="lbl">Honnan</span><b>${esc(boardStop.stop.name)}</b>
         ${user ? `<span class="muted">${icon('walk', 'sm')} ${dist(haversine(user.lat, user.lon, boardStop.stop.lat, boardStop.stop.lon))} · kb. ${walkMin(haversine(user.lat, user.lon, boardStop.stop.lat, boardStop.stop.lon))} perc séta</span>` : ''}</div>
-        <div class="trip-to"><span class="lbl">Hová</span><b>${esc(head)}</b><span class="muted">érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}</span></div></div>`;
+        <div class="trip-to"><span class="lbl">Hová</span><b>${esc(head)}</b><span class="muted">érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}</span>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
     } else {
-      infoEl.innerHTML = `<div class="trip-hero simple"><div class="trip-from"><span class="lbl">Indul</span><b>${esc(stops[0].stop.name)} · ${fmtTime(stops[0].dep)}</b></div><div class="trip-to"><span class="lbl">Végállomás</span><b>${esc(head)} · ${fmtTime(stops[stops.length - 1].arr)}</b></div></div>`;
+      infoEl.innerHTML = `<div class="trip-hero simple"><div class="trip-from"><span class="lbl">Indul</span><b>${esc(stops[0].stop.name)} · ${fmtTime(stops[0].dep)}</b></div><div class="trip-to"><span class="lbl">Végállomás</span><b>${esc(head)} · ${fmtTime(stops[stops.length - 1].arr)}</b>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
     }
     const startI = seq != null ? 0 : 0;
     listEl.innerHTML = stops.map((s, i) => {
@@ -171,15 +189,16 @@ export function openStop(siArg, { routeFilter = null } = {}) {
     const now = new Date();
     const all = f.departures(group, now, 60);
     const present = [...new Set(all.map(d => d.route))].sort((a, b) => f.routes[a].short.localeCompare(f.routes[b].short, 'hu', { numeric: true }));
+    const hasFav = favs.any() && present.some(isFavRoute);
     $('#chips', el).innerHTML = present.length > 1
-      ? `<button class="chip ${filter == null ? 'on' : ''}" data-r="">Mind</button>` + present.map(r => `<button class="chip ${filter === r ? 'on' : ''}" data-r="${r}">${esc(f.routes[r].short)}</button>`).join('')
+      ? `<button class="chip ${filter == null ? 'on' : ''}" data-r="">Mind</button>` + (hasFav ? `<button class="chip ${filter === 'fav' ? 'on' : ''}" data-r="fav">${icon('star', 'sm')} Kedvencek</button>` : '') + present.map(r => `<button class="chip ${filter === r ? 'on' : ''}" data-r="${r}">${esc(f.routes[r].short)}</button>`).join('')
       : '';
-    const list = (filter == null ? all : all.filter(d => d.route === filter)).slice(0, 30);
+    const list = (filter == null ? all : filter === 'fav' ? all.filter(d => isFavRoute(d.route)) : all.filter(d => d.route === filter)).slice(0, 30);
     $('#deps', el).innerHTML = list.length ? list.map(d => depRow(d)).join('') : '<p class="empty">A következő 24 órában nincs indulás ebből a megállóból.</p>';
   }
   render();
   el.onclick = e => {
-    const c = e.target.closest('.chip'); if (c) { filter = c.dataset.r === '' ? null : +c.dataset.r; render(); return; }
+    const c = e.target.closest('.chip'); if (c) { filter = c.dataset.r === '' ? null : c.dataset.r === 'fav' ? 'fav' : +c.dataset.r; render(); return; }
     const d = e.target.closest('.dep'); if (d) openTrip(+d.dataset.ti, { seq: +d.dataset.seq, when: +d.dataset.when });
   };
   let map;
@@ -203,7 +222,7 @@ export function openStop(siArg, { routeFilter = null } = {}) {
 export function openRoute(ri, patIdx = 0) {
   const f = F(), r = f.routes[ri];
   const pats = f.routePatterns(ri);
-  const el = pageShell(`${badge(ri, true)} <span class="ttl">${esc(r.long || 'Járat ' + r.short)}</span>`);
+  const el = pageShell(`${badge(ri, true)} <span class="ttl">${esc(r.long || 'Járat ' + r.short)}</span>`, '', favBtn(ri));
   const body = $('.page-body', el);
   body.innerHTML = `<div id="rmap" class="tmap"></div><div class="sheet"><div id="dirs" class="chips dirs"></div><div id="times" class="times"></div><ol class="stops" id="rstops"></ol></div>`;
   let cur = Math.min(patIdx, pats.length - 1), map, layer;
@@ -293,26 +312,36 @@ function NearView() {
       if (g) { g.idx.push(n.i); }
       else groups.push({ nm, i: n.i, dist: n.dist, idx: [n.i] });
     }
-    const rows = groups.map(g => ({ i: g.i, idx: g.idx, dist: g.dist, deps: f.departures(g.idx, now, 4) }));
-    // hero: az első olyan busz, amit gyalog még elérsz (a séta ideje szerint), különben az első
-    let best = null, fallback = null;
-    for (const r of rows) for (const d of r.deps) {
-      const walkSec = (r.dist / 75) * 60;
-      const c = { ...d, dist: r.dist, walkSec };
-      if (!fallback || d.wait < fallback.wait) fallback = c;
-      if (d.wait >= walkSec * 0.85 && (!best || d.wait < best.wait)) best = c;
-    }
-    const h = best || fallback;
+    const rows = groups.map(g => {
+      const walkSec = (g.dist / 75) * 60;
+      const all = f.departures(g.idx, now, 40);
+      return { i: g.i, idx: g.idx, dist: g.dist, walkSec, deps: rankDeps(all.slice(0, 16)), future: all.filter(d => d.wait >= -30) };
+    });
+    // hero: a hozzád LEGKÖZELEBBI megálló következő indulása (ha van ott 1 órán belül olyan busz, amit gyalog elérsz).
+    // Ha vannak kedvenc járataid, előbb azok közül választ; csak utána jön a többi, végül a legkorábbi indulás.
+    const WIN = 3600;
+    const mk = (r, d) => ({ ...d, dist: r.dist, walkSec: r.walkSec });
+    const find = (pred, reach = true) => {
+      for (const r of rows) {
+        const d = r.future.find(x => x.wait <= WIN && pred(x) && (!reach || x.wait >= r.walkSec * 0.85));
+        if (d) return mk(r, d);
+      }
+      return null;
+    };
+    let h = (favs.any() && find(d => isFavRoute(d.route))) || find(() => true) || find(() => true, false);
+    if (!h) { for (const r of rows) if (r.future[0]) { h = mk(r, r.future[0]); break; } }
     if (h) {
       hero.hidden = false;
       const p = waitParts(h.wait), t = f.trips[h.ti], stops = f.tripStops(h.ti);
       const lastArr = stops[stops.length - 1].arr + (h.when - stops[h.seq].dep);
       const tight = h.wait < h.walkSec * 0.85;
+      const hsi = f.shortInfo(t);
       $('#heroClock', el).textContent = fmtTime(h.when) + dayLabel(h.when);
       $('#heroText', el).innerHTML = `
         <button class="hero-main" data-open>
           <div class="hero-count"><b>${p.big}</b>${p.unit ? `<small>${p.unit}</small>` : ''}</div>
           <div class="hero-route">${badge(h.route, true)}<span class="arrow">${icon('arrow')}</span><b class="hs">${esc(h.head)}</b></div>
+          ${hsi ? `<div class="short-note">${shortNote(hsi)}</div>` : ''}
         </button>
         <dl class="hero-facts">
           <div><dt>Honnan</dt><dd>${esc(f.stops[h.stop].name)}</dd><dd class="sub">${icon('walk', 'sm')} ${dist(h.dist)} · kb. ${walkMin(h.dist)} perc séta${tight ? ' <em>· szorosan éred el</em>' : ''}</dd></div>
@@ -330,7 +359,7 @@ function NearView() {
     list.innerHTML = rows.map(r => `
       <article class="card stopcard">
         <button class="stop-head" data-stops="${r.idx.join(',')}"><span class="sn">${esc(f.stops[r.i].name)}</span><span class="sd">${icon('walk', 'sm')} ${dist(r.dist)}</span></button>
-        ${r.deps.length ? r.deps.slice(0, 3).map(d => depRow(d)).join('') : '<p class="empty small">Nincs több indulás a következő 24 órában.</p>'}
+        ${r.deps.length ? r.deps.slice(0, 5).map(d => depRow(d)).join('') : '<p class="empty small">Nincs több indulás a következő 24 órában.</p>'}
       </article>`).join('');
   }
 
@@ -401,7 +430,7 @@ function MapView() {
   }
   function sheetHtml(si) {
     const f = F(), s = f.stops[si], g = groupOf(si);
-    const deps = f.departures(g, new Date(), 4);
+    const deps = rankDeps(f.departures(g, new Date(), 16)).slice(0, 5);
     return `<button class="stop-head" data-stops="${g.join(',')}"><span class="sn">${esc(s.name)}</span><span class="sd">Összes indulás ${icon('arrow', 'sm')}</span></button>` +
       (deps.length ? deps.map(d => depRow(d)).join('') : '<p class="empty small">Nincs indulás a következő 24 órában.</p>');
   }
@@ -450,12 +479,12 @@ function RoutesView() {
   const q = $('#q', el);
   function render() {
     const f = F(), txt = q.value;
-    const rs = f.searchRoutes(txt);
+    const rs = f.searchRoutes(txt).sort((a, b) => (favs.has(b.r.short) - favs.has(a.r.short)));
     const ss = txt.trim().length >= 2 ? f.searchStops(txt, 15) : [];
     let html = '';
     if (rs.length) html += `<h2 class="sec">Járatok</h2><div class="card list">${rs.map(({ r, i }) => {
       const pats = f.routePatterns(i);
-      return `<button class="row" data-r="${i}">${badge(i, true)}<span class="row-main"><b>${esc(r.long || pats.map(p => p.from + ' – ' + p.to)[0] || '')}</b><small>${pats.length} irány · ${f.routeTrips[i].length} járat</small></span>${icon('arrow', 'sm mut')}</button>`;
+      return `<button class="row" data-r="${i}">${badge(i, true)}<span class="row-main"><b>${esc(r.long || pats.map(p => p.from + ' – ' + p.to)[0] || '')}</b><small>${pats.length} irány · ${f.routeTrips[i].length} járat</small></span><span class="fav-btn${favs.has(r.short) ? ' on' : ''}" role="button" data-fav="${i}" aria-label="Kedvenc járat">${icon('star')}</span>${icon('arrow', 'sm mut')}</button>`;
     }).join('')}</div>`;
     if (ss.length) html += `<h2 class="sec">Megállók</h2><div class="card list">${ss.map(i => {
       const routes = [...new Set(f.byStop[i].map(x => f.trips[x[0]].r))].slice(0, 6);
@@ -581,6 +610,16 @@ export function mountApp(root) {
   root.innerHTML = `<div id="gbanner" class="gbanner" hidden></div><main id="views"></main><div id="pages"></div>
     <nav id="tabs">${[['near', 'Közelben', 'pin'], ['map', 'Térkép', 'map'], ['routes', 'Járatok', 'bus'], ['settings', 'Beállítás', 'gear']].map(([id, l, ic]) => `<button data-tab="${id}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`;
   pagesEl = $('#pages'); tabsEl = $('#tabs');
+  // kedvenc járat csillag: az egész appban érvényes (capture, hogy a sor saját kattintását ne indítsa el)
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fav]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const short = F().routes[+b.dataset.fav].short, on = favs.toggle(short);
+    document.querySelectorAll(`[data-fav="${b.dataset.fav}"]`).forEach(x => x.classList.toggle('on', on));
+    toast(on ? `★ ${short} – kedvenc járat` : `${short} – levéve a kedvencek közül`);
+    ['near', 'map', 'routes'].forEach(k => tabViews[k] && tabViews[k].refresh && tabViews[k].refresh());
+    stack.forEach(v => v.tick && v.tick());
+  }, true);
   const host = $('#views');
   tabViews = { near: NearView(), map: MapView(), routes: RoutesView(), settings: SettingsView() };
   Object.values(tabViews).forEach(v => { v.el.hidden = true; host.appendChild(v.el); });

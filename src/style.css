@@ -175,3 +175,18 @@ h1, h2, h3, p { margin: 0; }
 
 .about-brand { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; } .about-brand b { font-size: 18px; display: block; } .about-brand small { color: var(--muted); font-size: 13px; }
 .about-logo { width: 44px; height: 44px; border-radius: 13px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+
+/* kedvenc járatok, elment járatok, rövidített járat jelzés */
+.badge { position: relative; }
+.badge.fav::after { content: "★"; position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--signal); font-size: 10px; line-height: 16px; text-align: center; box-shadow: 0 0 0 1.5px var(--card); }
+.fav-btn { width: 38px; height: 38px; border-radius: 12px; display: inline-grid; place-items: center; color: var(--muted); flex: none; cursor: pointer; }
+.fav-btn svg { width: 22px; height: 22px; }
+.fav-btn.on { color: #b07900; } .fav-btn.on svg { fill: var(--signal); stroke: #b07900; }
+.page-top .fav-btn { background: var(--card); box-shadow: var(--shadow); width: 42px; height: 42px; border-radius: 14px; }
+.chip svg.sm { width: 15px; height: 15px; }
+.dep.gone { opacity: .55; }
+.dep.gone .dep-time b { font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--muted); text-transform: none; }
+.dep-main small.short, .short-note { color: var(--warn); font-weight: 600; }
+.short-note { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.25; }
+.hero .short-note { color: var(--signal); text-align: left; }
+.trip-to .short-note { margin-top: 4px; }

@@ -59,6 +59,13 @@ cd android && ./gradlew assembleDebug     # JDK 21 + Android SDK kell (vagy Andr
 # APK: android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Működés: legközelebbi busz, kedvencek
+
+- A **„Legközelebbi busz”** kártya a hozzád legközelebbi megálló következő indulását mutatja (olyat, amit gyalog még elérsz, és 1 órán belül indul). Ha ott nincs ilyen, a következő legközelebbi megállóra lép. Csak ezután számít a leghamarabb érkező járat.
+- **Kedvenc járatok:** a Járatok listában és egy járat oldalán a ☆ gombbal jelölhetők. A kedvencek előre kerülnek a Közelben és a Térkép listáin, és a kártya is előbb közülük választ. A kedvencek a vonal rövid nevével (pl. „14”) vannak mentve, így menetrendfrissítés után is megmaradnak.
+- Az **5 perce elment** járatok szürkén, „elment” felirattal még látszanak (késés esetén).
+- **Rövidített járat:** ha egy járat a vonal szokásos végállomása előtt ér véget (a hivatalos GTFS szerint), az app jelzi: „Rövidített járat · rendes végállomás: …”.
+
 ## Jegyvásárlás gomb
 A főoldali sárga *Jegyvásárlás* kártya az Android csomagnév alapján indítja a Közlekedési Mobiljegy appot (`hu.nemzetimobilfizetes.mobiljegyapp`, lásd `src/tickets.js`). Ha nincs telepítve, a Play Áruház nyílik meg. A csomagnév az `AndroidManifest.xml` `<queries>` részében is szerepel (Android 11+ csomaglátási szabály) – másik app esetén mindkét helyen cseréld.
 
