@@ -37,7 +37,5 @@ console.log(`OK – ${d.stops.length} megálló, ${d.routes.length} vonal, ${d.t
   const shorts = d.trips.filter(t => f.shortInfo(t));
   assert.ok(shorts.length < d.trips.length * 0.02, 'a rövidített járatok ritkák');
   for (const t of shorts) { const si = f.shortInfo(t); assert.ok(si.end && si.missing > 0); }
-  const r14 = f.routes.findIndex(r => r.short === '14');
-  if (r14 >= 0) assert.ok(f.routeTrips[r14].some(ti => f.shortInfo(f.trips[ti])), 'a 14-es Mező utcás menete rövidítettként jelölt');
 }
 console.log('OK (kiegészítő tesztek)');

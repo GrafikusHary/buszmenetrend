@@ -360,7 +360,7 @@ export class Feed {
     }
     if (!u || u.n < 5) return null;
     const own = (u.cnt.get(t.st.join(',')) || { n: 1 }).n;
-    if (own > 2 || u.n < own * 5) return null; // csak a ritka, egyedi rövidített menetek
+    if (own > 6 || u.n < own * 10) return null; // csak a ritka rövidített menetek (a normál menet legalább 10x gyakoribb)
     const last = t.st[t.st.length - 1], uLast = u.st[u.st.length - 1];
     if (last === uLast) return null;
     // csak akkor rövidített, ha a menete pontosan a szokásos menet eleje (nem körjárat / eltérő útvonal)
