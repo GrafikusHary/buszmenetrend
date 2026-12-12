@@ -57,11 +57,16 @@ jobs:
 
       - name: Webes rész építése + Android szinkron
         if: env.NO_BUILD != '1'
+        env:
+          APP_BUILD: ${{ github.run_number }}
         run: npm run build && npx cap sync android
 
       - name: Debug APK építése
         if: env.NO_BUILD != '1'
         working-directory: android
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: APK átnevezése
