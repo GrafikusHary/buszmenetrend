@@ -53,7 +53,7 @@ const dayLabel = when => (when >= 86400 ? ' · holnap' : '');
 const dist = m => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 const walkMin = m => Math.max(1, Math.round(m / 75));
 
-const shortNote = si => (si ? `Rövidített járat · rendes végállomás: ${esc(si.end)}` : '');
+const shortNote = si => (si ? `Rövidített járat · a menetrendi adat eddig szerepel: ${esc(si.last)}` : '');
 const isFavRoute = ri => favs.has(F().routes[ri].short);
 const favBtn = ri => `<button class="icon-btn fav-btn${isFavRoute(ri) ? ' on' : ''}" data-fav="${ri}" aria-label="Kedvenc járat" title="Kedvenc járat">${icon('star')}</button>`;
 
@@ -141,9 +141,9 @@ export function openTrip(ti, { seq = null, when = null, user = geo.lastPos } = {
       infoEl.innerHTML = `<div class="trip-hero"><div class="count"><b>${p.big}</b><small>${p.unit || fmtTime(when)}</small></div>
         <div class="trip-from"><span class="lbl">Honnan</span><b>${esc(boardStop.stop.name)}</b>
         ${user ? `<span class="muted">${icon('walk', 'sm')} ${dist(haversine(user.lat, user.lon, boardStop.stop.lat, boardStop.stop.lon))} · kb. ${walkMin(haversine(user.lat, user.lon, boardStop.stop.lat, boardStop.stop.lon))} perc séta</span>` : ''}</div>
-        <div class="trip-to"><span class="lbl">Hová</span><b>${esc(head)}</b><span class="muted">érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}</span>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
+        <div class="trip-to"><span class="lbl">Hová</span><b>${esc(head)}</b><span class="muted">${f.shortInfo(t) ? '' : `érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}`}</span>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
     } else {
-      infoEl.innerHTML = `<div class="trip-hero simple"><div class="trip-from"><span class="lbl">Indul</span><b>${esc(stops[0].stop.name)} · ${fmtTime(stops[0].dep)}</b></div><div class="trip-to"><span class="lbl">Végállomás</span><b>${esc(head)} · ${fmtTime(stops[stops.length - 1].arr)}</b>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
+      infoEl.innerHTML = `<div class="trip-hero simple"><div class="trip-from"><span class="lbl">Indul</span><b>${esc(stops[0].stop.name)} · ${fmtTime(stops[0].dep)}</b></div><div class="trip-to"><span class="lbl">Végállomás</span><b>${esc(head)}${f.shortInfo(t) ? '' : ` · ${fmtTime(stops[stops.length - 1].arr)}`}</b>${f.shortInfo(t) ? `<span class="short-note">${shortNote(f.shortInfo(t))}</span>` : ''}</div></div>`;
     }
     const startI = seq != null ? 0 : 0;
     listEl.innerHTML = stops.map((s, i) => {
@@ -345,7 +345,7 @@ function NearView() {
         </button>
         <dl class="hero-facts">
           <div><dt>Honnan</dt><dd>${esc(f.stops[h.stop].name)}</dd><dd class="sub">${icon('walk', 'sm')} ${dist(h.dist)} · kb. ${walkMin(h.dist)} perc séta${tight ? ' <em>· szorosan éred el</em>' : ''}</dd></div>
-          <div><dt>Hová</dt><dd>${esc(stops[stops.length - 1].stop.name)}</dd><dd class="sub">${icon('clock', 'sm')} érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}</dd></div>
+          <div><dt>Hová</dt><dd>${esc(hsi ? h.head : stops[stops.length - 1].stop.name)}</dd>${hsi ? '' : `<dd class="sub">${icon('clock', 'sm')} érkezés ${fmtTime(lastArr)}${dayLabel(lastArr)}</dd>`}</div>
         </dl>`;
       $('#heroText', el).querySelector('[data-open]').onclick = () => openTrip(h.ti, { seq: h.seq, when: h.when });
       const key = `${h.ti}:${h.seq}`;

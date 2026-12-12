@@ -365,10 +365,12 @@ export class Feed {
     if (last === uLast) return null;
     // csak akkor rövidített, ha a menete pontosan a szokásos menet eleje (nem körjárat / eltérő útvonal)
     if (t.st.length >= u.st.length || !t.st.every((x, i) => x === u.st[i])) return null;
-    return { end: this.stops[uLast].name, missing: u.st.length - t.st.length };
+    return { end: this.stops[uLast].name, last: this.stops[last].name, missing: u.st.length - t.st.length };
   }
 
   headsign(t) {
+    const si = this.shortInfo(t);
+    if (si) return si.end; // rövidített járat: a vonal rendes végállomását mutatjuk, a rövidülést külön jelezzük
     if (t.h) return t.h;
     return this.stops[t.st[t.st.length - 1]].name;
   }
@@ -425,14 +427,35 @@ export class Feed {
       const k = p.from + '→' + p.to;
       if (!byDir.has(k)) byDir.set(k, p);
     }
-    return [...byDir.values()];
+    // a ritka, rövidített / középről induló változatokat beolvasztjuk a fő menetbe (pl. 14: Mező utcáig közlekedő járatok)
+    const isPart = (small, big) => {
+      const a = small.stops, b = big.stops;
+      if (a.length >= b.length) return false;
+      const sub = (off) => a.every((x, i) => b[off + i] === x);
+      return sub(0) || sub(b.length - a.length);
+    };
+    const mains = [...byDir.values()];
+    const out = [];
+    for (const p of mains) {
+      p.keys = new Set([p.key]);
+      const big = mains.find(q => q !== p && q.n >= p.n * 10 && isPart(p, q));
+      if (big) continue;
+      out.push(p);
+    }
+    for (const p of pats) { // az összes változat kulcsa a legnagyobb befoglaló főmintához
+      if (out.includes(p)) continue;
+      const host = out.find(q => q !== p && q.n >= p.n && isPart(p, q));
+      if (host) host.keys.add(p.key);
+    }
+    for (const p of mains) if (!out.includes(p)) { const host = out.find(q => isPart(p, q)); if (host) host.keys.add(p.key); }
+    return out;
   }
 
   /** A mai napon induló járatok egy vonal adott mintázatán. */
   routeDeparturesToday(ri, pattern, at = new Date()) {
     const act = this.activeServices(at);
     return this.routeTrips[ri]
-      .filter(ti => act.has(this.trips[ti].s) && this.trips[ti].st.join(',') === pattern.key)
+      .filter(ti => act.has(this.trips[ti].s) && (pattern.keys ? pattern.keys.has(this.trips[ti].st.join(',')) : this.trips[ti].st.join(',') === pattern.key))
       .map(ti => ({ ti, t: this.trips[ti].dt[0] }))
       .sort((a, b) => a.t - b.t);
   }
