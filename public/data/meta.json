@@ -1,13 +1,13 @@
 {
-  "builtAt": 1797849818083,
+  "builtAt": 1798458066131,
   "demo": false,
   "source": "opendata.utas.hu",
-  "sha256": "4f690dffcaab6c296055ae70cc4e3bf24047705752550d7038213d009321577f",
-  "feedStart": 20261221,
-  "feedEnd": 20270321,
-  "version": "01788.20261221",
+  "sha256": "64dc80ed863e0c51238a4127b6c8d6bbc8b174823b1306f8cc1c2f37e880f1b2",
+  "feedStart": 20261228,
+  "feedEnd": 20270328,
+  "version": "01797.20261228",
   "publisher": "Delta Systems Kft.",
   "stops": 501,
   "routes": 64,
-  "trips": 2703
+  "trips": 2302
 }
